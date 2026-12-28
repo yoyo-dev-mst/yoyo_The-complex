@@ -1,331 +1,223 @@
-const state = {
-  root: null,
-  directory: null,
-  stack: [],
-  items: [],
-  view: "files",
-  layout: "grid",
-  favorites: new Set(JSON.parse(localStorage.getItem("nazzam-favorites") || "[]")),
-  recent: JSON.parse(localStorage.getItem("nazzam-recent") || "[]"),
-  contextItem: null,
-  deferredInstall: null
+const CATEGORIES = ["Images", "Documents", "Videos", "Audio", "Archives", "Others"];
+const EXTENSIONS = {
+  Images: new Set(["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "tif", "tiff", "heic", "avif"]),
+  Documents: new Set(["pdf", "doc", "docx", "odt", "rtf", "txt", "md", "csv", "xls", "xlsx", "ppt", "pptx", "html", "json"]),
+  Videos: new Set(["mp4", "mov", "avi", "mkv", "webm", "m4v", "mpeg", "mpg", "3gp"]),
+  Audio: new Set(["mp3", "wav", "ogg", "m4a", "aac", "flac", "wma", "opus"]),
+  Archives: new Set(["zip", "rar", "7z", "tar", "gz", "bz2", "xz"]),
+  Others: new Set()
 };
 
+const state = { files: [], nextId: 0 };
 const $ = (selector) => document.querySelector(selector);
+const fileInput = $("#fileInput");
+const dropZone = $("#dropZone");
 const grid = $("#fileGrid");
 const emptyState = $("#emptyState");
-const menu = $("#contextMenu");
-const dialog = $("#nameDialog");
-const nameInput = $("#nameInput");
-const nameForm = $("#nameForm");
+const preview = $("#renamePreview");
 
-function openDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open("nazzam-files", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("handles");
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function saveHandle(handle) {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("handles", "readwrite");
-    tx.objectStore("handles").put(handle, "root");
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-async function loadHandle() {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("handles", "readonly");
-    const request = tx.objectStore("handles").get("root");
-    request.onsuccess = () => resolve(request.result || null);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function ensurePermission(handle) {
-  if (!handle) return false;
-  const options = { mode: "readwrite" };
-  if ((await handle.queryPermission(options)) === "granted") return true;
-  return (await handle.requestPermission(options)) === "granted";
-}
-
-async function openFolder() {
-  if (!("showDirectoryPicker" in window)) {
-    showToast("متصفحك لا يدعم فتح مجلدات الجهاز. استخدم Chrome أو Edge.");
-    return;
+function categoryFor(file) {
+  const extension = file.name.includes(".") ? file.name.split(".").pop().toLowerCase() : "";
+  for (const category of CATEGORIES) {
+    if (EXTENSIONS[category].has(extension)) return category;
   }
-  try {
-    const handle = await window.showDirectoryPicker({ mode: "readwrite" });
-    state.root = handle;
-    state.directory = handle;
-    state.stack = [{ name: handle.name, handle }];
-    await saveHandle(handle);
-    await refresh();
-    showToast(`تم فتح مجلد ${handle.name}`);
-  } catch (error) {
-    if (error.name !== "AbortError") showToast("تعذر فتح المجلد.");
-  }
-}
-
-async function readDirectory(directory) {
-  const entries = [];
-  for await (const [name, handle] of directory.entries()) {
-    let kind = handle.kind;
-    let size = 0;
-    let modified = 0;
-    if (kind === "file") {
-      try {
-        const file = await handle.getFile();
-        size = file.size;
-        modified = file.lastModified;
-      } catch (_) {}
-    }
-    entries.push({
-      name,
-      kind,
-      handle,
-      size,
-      modified,
-      key: `${state.stack.map((part) => part.name).join("/")}/${name}`
-    });
-  }
-  return entries;
-}
-
-function fileIcon(kind, name) {
-  const ext = name.split(".").pop()?.toLowerCase();
-  if (kind === "directory") {
-    return `<svg viewBox="0 0 24 24"><path d="M3.5 6.5h6l2-2h9v15h-17z"/></svg>`;
-  }
-  if (["jpg","jpeg","png","gif","webp","svg"].includes(ext)) {
-    return `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m5 18 4-4 3 3 3-5 4 6"/></svg>`;
-  }
-  if (["pdf"].includes(ext)) {
-    return `<svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6zM15 3v4h4"/><path d="M9 16h6M9 12h6"/></svg>`;
-  }
-  if (["zip","rar","7z","tar","gz"].includes(ext)) {
-    return `<svg viewBox="0 0 24 24"><path d="M6 3h12v18H6zM12 3v4M12 7v3M12 10v3M12 13v3M12 16v5"/></svg>`;
-  }
-  if (["doc","docx","txt","md"].includes(ext)) {
-    return `<svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6zM15 3v4h4M9 11h6M9 15h6"/></svg>`;
-  }
-  if (["mp3","wav","ogg","m4a"].includes(ext)) {
-    return `<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>`;
-  }
-  if (["mp4","mov","avi","mkv","webm"].includes(ext)) {
-    return `<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>`;
-  }
-  return `<svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6zM15 3v4h4"/></svg>`;
+  const type = file.type.toLowerCase();
+  if (type.startsWith("image/")) return "Images";
+  if (type.startsWith("video/")) return "Videos";
+  if (type.startsWith("audio/")) return "Audio";
+  return "Others";
 }
 
 function formatSize(bytes) {
-  if (!bytes) return "0 ب";
-  if (bytes < 1024) return `${bytes} ب`;
-  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} ك ب`;
-  if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(1)} م ب`;
-  return `${(bytes / 1073741824).toFixed(1)} ج ب`;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(1)} MB`;
+  return `${(bytes / 1073741824).toFixed(1)} GB`;
 }
 
-function formatDate(timestamp) {
-  if (!timestamp) return "فقط";
-  return new Intl.DateTimeFormat("ar", { month: "short", day: "numeric" }).format(timestamp);
+function escapeHTML(value) {
+  const element = document.createElement("span");
+  element.textContent = value;
+  return element.innerHTML;
 }
 
-async function refresh() {
-  if (!state.directory) {
-    renderItems([]);
-    return;
+function duplicates() {
+  const seen = new Set();
+  const duplicateIds = new Set();
+  for (const entry of state.files) {
+    const key = `${entry.file.name.toLocaleLowerCase()}\u0000${entry.file.size}`;
+    if (seen.has(key)) duplicateIds.add(entry.id);
+    else seen.add(key);
   }
-  if (!(await ensurePermission(state.directory))) {
-    showToast("يجب السماح بالوصول إلى المجلد.");
-    return;
-  }
-  state.items = await readDirectory(state.directory);
-  renderItems(state.items);
-  updateBreadcrumb();
+  return duplicateIds;
 }
 
-function visibleItems(items) {
-  let result = [...items];
-  const query = $("#searchInput").value.trim().toLowerCase();
-  if (query) result = result.filter((item) => item.name.toLowerCase().includes(query));
-  if (state.view === "recent") {
-    const recentKeys = new Set(state.recent);
-    result = result.filter((item) => recentKeys.has(item.key));
-  }
-  if (state.view === "favorites") {
-    result = result.filter((item) => state.favorites.has(item.key));
-  }
-
-  const sort = $("#sortSelect").value;
-  result.sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === "directory" ? -1 : 1;
-    if (sort === "size") return b.size - a.size;
-    if (sort === "modified") return b.modified - a.modified;
-    if (sort === "kind") return a.name.split(".").pop().localeCompare(b.name.split(".").pop());
-    return a.name.localeCompare(b.name, "ar");
-  });
-  return result;
+function selectedFiles() {
+  return state.files.filter((entry) => entry.selected);
 }
 
-async function renderItems(items) {
-  const visible = visibleItems(items);
-  grid.classList.toggle("list-layout", state.layout === "list");
+function generatedNames(entries) {
+  const prefix = $("#renamePrefix").value.trim().replace(/[\\/:*?"<>|]/g, "-") || "File";
+  const padding = Number($("#numberPadding").value);
+  const date = $("#includeDate").checked
+    ? `_${new Date().toISOString().slice(0, 10).replaceAll("-", "")}`
+    : "";
+  return new Map(entries.map((entry, index) => {
+    const name = entry.file.name;
+    const extension = name.includes(".") ? `.${name.split(".").pop()}` : "";
+    const number = String(index + 1).padStart(padding, "0");
+    return [entry.id, `${prefix}${date}_${number}${extension}`];
+  }));
+}
+
+function render() {
+  const query = $("#searchInput").value.trim().toLocaleLowerCase();
+  const duplicatesFound = duplicates();
+  const matches = state.files.filter((entry) => entry.file.name.toLocaleLowerCase().includes(query));
+  const totalSize = state.files.reduce((sum, entry) => sum + entry.file.size, 0);
+  const categoryCount = new Set(state.files.map((entry) => entry.category)).size;
+
+  $("#fileCount").textContent = selectedFiles().length;
+  $("#storageText").textContent = state.files.length ? `${formatSize(totalSize)} in this batch` : "Choose files to get started";
+  $("#storageFill").style.width = `${Math.min(100, state.files.length ? 100 : 0)}%`;
+  $("#summaryFolders").textContent = categoryCount;
+  $("#summaryFiles").textContent = state.files.length;
+  $("#summarySize").textContent = formatSize(totalSize);
+  $("#duplicateCount").textContent = duplicatesFound.size ? `(${duplicatesFound.size})` : "";
+  $("#removeDuplicates").disabled = duplicatesFound.size === 0;
+  $("#downloadZip").disabled = state.files.length === 0;
+  $("#previewButton").disabled = selectedFiles().length === 0;
+  $("#applyRename").disabled = selectedFiles().length === 0;
+  $("#selectAll").textContent = selectedFiles().length === state.files.length && state.files.length ? "Deselect all" : "Select all";
+  $("#selectAll").disabled = state.files.length === 0;
+
+  const categoryList = $("#categoryList");
+  categoryList.replaceChildren();
+  for (const category of CATEGORIES) {
+    const count = state.files.filter((entry) => entry.category === category).length;
+    if (!count) continue;
+    const chip = document.createElement("span");
+    chip.className = "category-chip";
+    chip.textContent = `${category} · ${count}`;
+    categoryList.append(chip);
+  }
+
   grid.querySelectorAll(".file-card").forEach((card) => card.remove());
-
-  let folderCount = 0;
-  let fileCount = 0;
-  let totalSize = 0;
-  if (items) {
-    folderCount = items.filter((item) => item.kind === "directory").length;
-    fileCount = items.filter((item) => item.kind === "file").length;
-    totalSize = items.reduce((sum, item) => sum + item.size, 0);
+  emptyState.hidden = state.files.length > 0 && matches.length > 0;
+  if (state.files.length && !matches.length) {
+    emptyState.querySelector("h3").textContent = "No matching files";
+    emptyState.querySelector("p").textContent = "Try another search term.";
+  } else {
+    emptyState.querySelector("h3").textContent = "Your file desk is ready";
+    emptyState.querySelector("p").textContent = "Choose or drop files above to sort, rename, and package them.";
   }
-  $("#folderCount").textContent = folderCount;
-  $("#fileCount").textContent = fileCount;
-  $("#fileSize").textContent = formatSize(totalSize);
-  $("#storageText").textContent = state.directory ? `${formatSize(totalSize)} في هذا المجلد` : "افتح مجلدًا للبدء";
-  $("#storageFill").style.width = state.directory ? "38%" : "0";
-  $("#usedPercent").textContent = state.directory ? "38%" : "—";
-  $("#newFolderButton").disabled = !state.directory || state.view !== "files";
+  if (!state.files.length) return;
 
-  if (!visible.length) {
-    if (emptyState) emptyState.hidden = false;
-    if (grid.querySelector(".empty-state") === null) grid.prepend(emptyState);
-    if (state.directory) {
-      emptyState.querySelector("h3").textContent = state.view === "files" ? "لا توجد عناصر مطابقة" : "لا توجد عناصر هنا";
-      emptyState.querySelector("p").textContent = $("#searchInput").value ? "جرّب كلمة بحث أخرى." : "أضف مجلدًا أو ملفًا إلى المجلد الحالي.";
-      emptyState.querySelector("button").hidden = true;
-    }
-    return;
-  }
-  if (emptyState) emptyState.hidden = true;
-
-  for (const item of visible) {
+  for (const entry of matches) {
     const card = document.createElement("article");
-    card.className = `file-card ${item.kind === "directory" ? "folder" : ""}`;
-    card.dataset.key = item.key;
-
-    let preview = fileIcon(item.kind, item.name);
-    if (item.kind === "file" && /\.(jpg|jpeg|png|gif|webp)$/i.test(item.name)) {
-      try {
-        const file = await item.handle.getFile();
-        const url = URL.createObjectURL(file);
-        preview = `<img src="${url}" alt="" />`;
-        card._previewUrl = url;
-      } catch (_) {}
-    }
-
+    card.className = `file-card${duplicatesFound.has(entry.id) ? " duplicate" : ""}`;
+    const label = entry.file.type.startsWith("image/")
+      ? `<span class="file-type-icon">▧</span>`
+      : `<span class="file-type-icon">${escapeHTML(entry.category.slice(0, 1))}</span>`;
     card.innerHTML = `
-      ${state.favorites.has(item.key) ? `<span class="favorite-mark" title="مفضلة"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg></span>` : ""}
-      <button class="file-card-main" aria-label="${item.name}">
-        <span class="file-preview ${preview.startsWith("<img") ? "image-preview" : ""}">${preview}</span>
-        <span class="file-info">
-          <span class="file-name">${escapeHTML(item.name)}</span>
-          <span class="file-meta">${item.kind === "directory" ? "مجلد" : `${formatSize(item.size)} · ${formatDate(item.modified)}`}</span>
-        </span>
-      </button>
-      <button class="more-button" aria-label="خيارات ${item.name}">•••</button>
-    `;
-    card.querySelector(".file-card-main").addEventListener("click", () => openItem(item));
-    card.querySelector(".more-button").addEventListener("click", (event) => openContext(event, item));
-    card.addEventListener("contextmenu", (event) => openContext(event, item));
+      <label class="file-select" aria-label="Select ${escapeHTML(entry.file.name)}">
+        <input type="checkbox" ${entry.selected ? "checked" : ""} />
+      </label>
+      <span class="file-preview">${label}</span>
+      <span class="file-info">
+        <span class="file-name" title="${escapeHTML(entry.outputName || entry.file.name)}">${escapeHTML(entry.outputName || entry.file.name)}</span>
+        <span class="file-meta">${entry.category} · ${formatSize(entry.file.size)}</span>
+        ${duplicatesFound.has(entry.id) ? '<span class="duplicate-label">Duplicate</span>' : ""}
+      </span>`;
+    card.querySelector("input").addEventListener("change", (event) => {
+      entry.selected = event.target.checked;
+      render();
+      updatePreview();
+    });
     grid.append(card);
   }
 }
 
-function escapeHTML(value) {
-  const div = document.createElement("div");
-  div.textContent = value;
-  return div.innerHTML;
-}
-
-async function openItem(item) {
-  if (item.kind === "directory") {
-    state.directory = item.handle;
-    state.stack.push({ name: item.name, handle: item.handle });
-    await refresh();
-  } else {
-    try {
-      const file = await item.handle.getFile();
-      const url = URL.createObjectURL(file);
-      window.open(url, "_blank", "noopener");
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      state.recent.unshift(item.key);
-      state.recent = [...new Set(state.recent)].slice(0, 50);
-      localStorage.setItem("nazzam-recent", JSON.stringify(state.recent));
-    } catch (_) {
-      showToast("تعذر فتح الملف.");
-    }
+function addFiles(fileList) {
+  const files = Array.from(fileList);
+  for (const file of files) {
+    state.files.push({ id: state.nextId++, file, category: categoryFor(file), selected: true, outputName: file.name });
+  }
+  if (files.length) {
+    render();
+    updatePreview();
+    showToast(`${files.length} file${files.length === 1 ? "" : "s"} added.`);
   }
 }
 
-function updateBreadcrumb() {
-  const breadcrumb = $("#breadcrumb");
-  breadcrumb.innerHTML = "";
-  state.stack.forEach((part, index) => {
-    const button = document.createElement("button");
-    button.textContent = part.name;
-    button.addEventListener("click", async () => {
-      state.stack = state.stack.slice(0, index + 1);
-      state.directory = part.handle;
-      await refresh();
-    });
-    breadcrumb.append(button);
-    if (index < state.stack.length - 1) {
-      const separator = document.createElement("span");
-      separator.textContent = "‹";
-      breadcrumb.append(separator);
-    }
-  });
+function updatePreview() {
+  const entries = selectedFiles();
+  if (!entries.length) {
+    preview.textContent = "Select files to preview their new names.";
+    return;
+  }
+  const names = generatedNames(entries);
+  preview.replaceChildren();
+  const heading = document.createElement("p");
+  heading.className = "preview-count";
+  heading.textContent = `Preview for ${entries.length} selected file${entries.length === 1 ? "" : "s"}`;
+  preview.append(heading);
+  for (const entry of entries.slice(0, 8)) {
+    const row = document.createElement("div");
+    row.className = "preview-row";
+    const oldName = document.createElement("span");
+    oldName.textContent = entry.file.name;
+    const arrow = document.createElement("span");
+    arrow.textContent = "→";
+    const newName = document.createElement("strong");
+    newName.textContent = names.get(entry.id);
+    row.append(oldName, arrow, newName);
+    preview.append(row);
+  }
+  if (entries.length > 8) {
+    const remainder = document.createElement("p");
+    remainder.textContent = `And ${entries.length - 8} more…`;
+    preview.append(remainder);
+  }
 }
 
-function openContext(event, item) {
-  event.preventEvent?.();
-  event.preventDefault();
-  state.contextItem = item;
-  menu.hidden = false;
-  const x = Math.min(event.clientX, window.innerWidth - 160);
-  const y = Math.min(event.clientY, window.innerHeight - 130);
-  menu.style.right = `${window.innerWidth - x - 150}px`;
-  menu.style.left = "auto";
-  menu.style.top = `${y}px`;
-}
-
-async function newFolder() {
-  if (!state.directory) return;
-  $("#nameDialogTitle").textContent = "مجلد جديد";
-  nameInput.value = "";
-  dialog.dataset.mode = "create";
-  dialog.showModal();
-  setTimeout(() => nameInput.focus(), 50);
-}
-
-async function renameItem(item) {
-  $("#nameDialogTitle").textContent = "إعادة تسمية";
-  nameInput.value = item.name;
-  dialog.dataset.mode = "rename";
-  dialog.showModal();
-  setTimeout(() => nameInput.select(), 50);
-}
-
-async function deleteItem(item) {
-  if (!confirm(`حذف "${item.name}"؟`)) return;
+async function downloadZip() {
+  if (!window.JSZip) {
+    showToast("ZIP export needs an internet connection to load the ZIP library.");
+    return;
+  }
+  const button = $("#downloadZip");
+  button.disabled = true;
+  button.textContent = "Preparing ZIP…";
   try {
-    await state.directory.removeEntry(item.name, { recursive: item.kind === "directory" });
-    state.favorites.delete(item.key);
-    localStorage.setItem("nazzam-favorites", JSON.stringify([...state.favorites]));
-    await refresh();
-    showToast("تم الحذف.");
-  } catch (_) {
-    showToast("تعذر حذف العنصر.");
+    const zip = new window.JSZip();
+    for (const entry of state.files) {
+      zip.folder(entry.category).file(entry.outputName, entry.file);
+    }
+    const blob = await zip.generateAsync({ type: "blob" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "organized-files.zip";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    showToast("Your organized ZIP is ready.");
+  } catch (error) {
+    console.error("Could not create ZIP archive:", error);
+    showToast("Could not create the ZIP file. Please try again.");
+  } finally {
+    button.textContent = "Download Organized ZIP";
+    button.disabled = state.files.length === 0;
   }
+}
+
+function removeDuplicates() {
+  const duplicateIds = duplicates();
+  if (!duplicateIds.size) return;
+  state.files = state.files.filter((entry) => !duplicateIds.has(entry.id));
+  render();
+  updatePreview();
+  showToast(`${duplicateIds.size} duplicate file${duplicateIds.size === 1 ? "" : "s"} removed.`);
 }
 
 function showToast(message) {
@@ -333,133 +225,62 @@ function showToast(message) {
   toast.textContent = message;
   toast.classList.add("show");
   clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => toast.classList.remove("show"), 2600);
+  showToast.timer = setTimeout(() => toast.classList.remove("show"), 2800);
 }
 
-$("#openFolderButton").addEventListener("click", openFolder);
-$("#emptyOpenButton").addEventListener("click", openFolder);
-$("#newFolderButton").addEventListener("click", newFolder);
-$("#searchInput").addEventListener("input", () => renderItems(state.items));
-$("#sortSelect").addEventListener("change", () => renderItems(state.items));
+fileInput.addEventListener("change", () => {
+  addFiles(fileInput.files);
+  fileInput.value = "";
+});
 
-document.querySelectorAll("[data-layout]").forEach((button) => {
-  button.addEventListener("click", () => {
-    state.layout = button.dataset.layout;
-    document.querySelectorAll("[data-layout]").forEach((item) => item.classList.toggle("active", item === button));
-    renderItems(state.items);
+for (const eventName of ["dragenter", "dragover"]) {
+  dropZone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    dropZone.classList.add("dragging");
   });
-});
-
-document.querySelectorAll(".nav-item").forEach((button) => {
-  button.addEventListener("click", async () => {
-    document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
-    button.classList.add("active");
-    state.view = button.dataset.view;
-    $("#pageTitle").textContent = button.textContent.trim();
-    $("#eyebrow").textContent = state.view === "files" ? "المجلد الرئيسي" : "المكتبة";
-    $("#sectionTitle").textContent = state.view === "recent" ? "مفتوحة مؤخرًا" : state.view === "favorites" ? "عناصر مفضلة" : "كل العناصر";
-    await renderItems(state.items);
-    $("#sidebar").classList.remove("open");
-  });
-});
-
-$("#menuButton").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
-document.addEventListener("click", (event) => {
-  if (!menu.contains(event.target) && !event.target.closest(".more-button") && !event.target.closest(".file-card")) menu.hidden = true;
-});
-
-menu.addEventListener("click", async (event) => {
-  const action = event.target.dataset.action;
-  if (!action || !state.contextItem) return;
-  menu.hidden = true;
-  if (action === "rename") await renameItem(state.contextItem);
-  if (action === "delete") await deleteItem(state.contextItem);
-  if (action === "favorite") {
-    const key = state.contextItem.key;
-    if (state.favorites.has(key)) state.favorites.delete(key);
-    else state.favorites.add(key);
-    localStorage.setItem("nazzam-favorites", JSON.stringify([...state.favorites]));
-    await renderItems(state.items);
-  }
-});
-
-nameForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const name = nameInput.value.trim();
-  if (!name) return;
-  try {
-    if (dialog.dataset.mode === "rename" && state.contextItem) {
-      const item = state.contextItem;
-      if (item.kind === "directory") {
-        const source = await state.directory.getDirectoryHandle(item.name);
-        const target = await state.directory.getDirectoryHandle(name, { create: true });
-        await copyDirectory(source, target);
-        await state.directory.removeEntry(item.name, { recursive: true });
-      } else {
-        const source = await state.directory.getFileHandle(item.name);
-        const file = await source.getFile();
-        const target = await state.directory.getFileHandle(name, { create: true });
-        const writable = await target.createWritable();
-        await writable.write(file);
-        await writable.close();
-        await state.directory.removeEntry(item.name);
-      }
-    } else {
-      await state.directory.getDirectoryHandle(name, { create: true });
-    }
-    dialog.close();
-    await refresh();
-    showToast(dialog.dataset.mode === "rename" ? "تمت إعادة التسمية." : "تم إنشاء المجلد.");
-  } catch (_) {
-    showToast("تعذر حفظ التغيير.");
-  }
-});
-
-async function copyDirectory(source, target) {
-  for await (const [name, handle] of source.entries()) {
-    if (handle.kind === "directory") {
-      await copyDirectory(handle, await target.getDirectoryHandle(name, { create: true }));
-    } else {
-      const file = await handle.getFile();
-      const writableHandle = await target.getFileHandle(name, { create: true });
-      const writable = await writableHandle.createWritable();
-      await writable.write(file);
-      await writable.close();
-    }
-  }
 }
+for (const eventName of ["dragleave", "drop"]) {
+  dropZone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    dropZone.classList.remove("dragging");
+  });
+}
+dropZone.addEventListener("drop", (event) => addFiles(event.dataTransfer.files));
 
-$("#cancelName").addEventListener("click", () => dialog.close());
+$("#searchInput").addEventListener("input", render);
+$("#renamePrefix").addEventListener("input", updatePreview);
+$("#numberPadding").addEventListener("change", updatePreview);
+$("#includeDate").addEventListener("change", updatePreview);
+$("#previewButton").addEventListener("click", updatePreview);
+$("#applyRename").addEventListener("click", () => {
+  const names = generatedNames(selectedFiles());
+  for (const entry of selectedFiles()) entry.outputName = names.get(entry.id);
+  render();
+  updatePreview();
+  showToast(`${names.size} new file name${names.size === 1 ? "" : "s"} applied for export.`);
+});
+$("#selectAll").addEventListener("click", () => {
+  const select = selectedFiles().length !== state.files.length;
+  state.files.forEach((entry) => { entry.selected = select; });
+  render();
+  updatePreview();
+});
+$("#removeDuplicates").addEventListener("click", removeDuplicates);
+$("#downloadZip").addEventListener("click", downloadZip);
 
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
-  state.deferredInstall = event;
   $("#installButton").hidden = false;
-});
-
-$("#installButton").addEventListener("click", async () => {
-  if (!state.deferredInstall) {
-    showToast("من قائمة المتصفح اختر «تثبيت التطبيق».");
-    return;
-  }
-  state.deferredInstall.prompt();
-  await state.deferredInstall.userChoice;
-  state.deferredInstall = null;
-  $("#installButton").hidden = true;
+  $("#installButton").addEventListener("click", async () => {
+    await event.prompt();
+    $("#installButton").hidden = true;
+  }, { once: true });
 });
 
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch((error) => console.error("Service worker registration failed:", error));
+  });
 }
 
-(async () => {
-  try {
-    const handle = await loadHandle();
-    if (handle && (await ensurePermission(handle))) {
-      state.root = handle;
-      state.directory = handle;
-      state.stack = [{ name: handle.name, handle }];
-      await refresh();
-    }
-  } catch (_) {}
-})();
+render();
