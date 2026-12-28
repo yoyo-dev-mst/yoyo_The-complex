@@ -1,13 +1,13 @@
 {
-  "name": "نَظّم — مدير الملفات",
-  "short_name": "نَظّم",
-  "description": "منظم ملفات ومجلدات يعمل على جهازك.",
+  "name": "Neat — File Organizer",
+  "short_name": "Neat",
+  "description": "Organize, rename, and export your files privately in your browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "dir": "rtl",
-  "lang": "ar",
+  "dir": "ltr",
+  "lang": "en",
   "background_color": "#f7f5ef",
   "theme_color": "#f4f1ea",
   "icons": [

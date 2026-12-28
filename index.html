@@ -1,136 +1,105 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f4f1ea" />
-    <meta name="description" content="منظم ملفات ومجلدات بسيط وسريع يعمل على جهازك." />
+    <meta name="description" content="Organize, rename, and export your files privately in your browser." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
-    <title>نَظّم — مدير الملفات</title>
+    <title>Neat — File Organizer</title>
   </head>
   <body>
     <div class="app-shell">
-      <aside class="sidebar" id="sidebar">
+      <aside class="sidebar">
         <div class="brand">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M4 7.5h6l1.8-2h8.2v13H4z" /><path d="M4 9h16" /></svg>
           </span>
-          <span>نَظّم</span>
+          <span>Neat</span>
         </div>
-
-        <nav class="primary-nav" aria-label="التنقل الرئيسي">
-          <button class="nav-item active" data-view="files">
-            <svg viewBox="0 0 24 24"><path d="M3.5 6.5h6l2-2h9v15h-17z" /></svg>
-            <span>ملفاتي</span>
-          </button>
-          <button class="nav-item" data-view="recent">
-            <svg viewBox="0 0 24 24"><path d="M12 7v5l3.5 2M21 12a9 9 0 1 1-2.7-6.4" /></svg>
-            <span>الأحدث</span>
-          </button>
-          <button class="nav-item" data-view="favorites">
-            <svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" /></svg>
-            <span>المفضلة</span>
-          </button>
-        </nav>
-
+        <p class="sidebar-copy">A calmer place for your files.</p>
         <div class="storage-card">
-          <div class="storage-heading">
-            <span>المساحة المستخدمة</span>
-            <span id="usedPercent">—</span>
-          </div>
+          <div class="storage-heading"><span>Selected files</span><span id="fileCount">0</span></div>
           <div class="storage-track"><div id="storageFill"></div></div>
-          <p id="storageText">افتح مجلدًا للبدء</p>
+          <p id="storageText">Choose files to get started</p>
         </div>
       </aside>
 
       <main class="main">
         <header class="topbar">
-          <button class="icon-button menu-button" id="menuButton" aria-label="فتح القائمة">
-            <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-          </button>
-          <label class="search">
-            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
-            <input id="searchInput" type="search" placeholder="ابحث في مجلدك..." autocomplete="off" />
-          </label>
-          <button class="icon-button" id="installButton" aria-label="تثبيت التطبيق" hidden>
+          <span class="topbar-note">Private by design · Files stay in your browser</span>
+          <button class="icon-button" id="installButton" aria-label="Install app" hidden>
             <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14" /></svg>
           </button>
-          <button class="avatar" id="avatarButton" aria-label="حساب الجهاز">م</button>
         </header>
 
         <div class="content">
           <div class="title-row">
             <div>
-              <p class="eyebrow" id="eyebrow">المجلد الرئيسي</p>
-              <h1 id="pageTitle">ملفاتي</h1>
-            </div>
-            <div class="actions">
-              <button class="secondary-button" id="openFolderButton">
-                <svg viewBox="0 0 24 24"><path d="M3.5 6.5h6l2-2h9v15h-17z" /><path d="M12 11v6m-3-3h6" /></svg>
-                <span>فتح مجلد</span>
-              </button>
-              <button class="primary-button" id="newFolderButton" disabled>
-                <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
-                <span>مجلد جديد</span>
-              </button>
+              <p class="eyebrow">YOUR PERSONAL FILE DESK</p>
+              <h1>File organizer</h1>
+              <p class="intro">Drop in a batch of files. We’ll sort them into useful folders, right in your browser.</p>
             </div>
           </div>
 
-          <div class="breadcrumb" id="breadcrumb" aria-label="مسار المجلد"></div>
+          <section class="upload-panel" id="dropZone" aria-label="Upload files">
+            <span class="upload-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></svg>
+            </span>
+            <div>
+              <h2>Bring your files together</h2>
+              <p>Drag and drop files here, or choose them from your device.</p>
+            </div>
+            <label class="primary-button upload-button" for="fileInput">Choose files</label>
+            <input id="fileInput" type="file" multiple />
+            <p class="privacy-note">Works on desktop and mobile. Nothing is uploaded to a server.</p>
+          </section>
 
-          <section class="summary-grid" aria-label="ملخص الملفات">
-            <article class="summary-card">
-              <span class="summary-icon blue"><svg viewBox="0 0 24 24"><path d="M3.5 6.5h6l2-2h9v15h-17z" /></svg></span>
-              <div><strong id="folderCount">0</strong><span>مجلدات</span></div>
-            </article>
-            <article class="summary-card">
-              <span class="summary-icon coral"><svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6zM15 3v4h4" /></svg></span>
-              <div><strong id="fileCount">0</strong><span>ملفات</span></div>
-            </article>
-            <article class="summary-card">
-              <span class="summary-icon mint"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></span>
-              <div><strong id="fileSize">0</strong><span>حجم الملفات</span></div>
-            </article>
+          <section class="summary-grid" aria-label="File summary">
+            <article class="summary-card"><span class="summary-icon blue">▰</span><div><strong id="summaryFolders">0</strong><span>Smart folders</span></div></article>
+            <article class="summary-card"><span class="summary-icon coral">▤</span><div><strong id="summaryFiles">0</strong><span>Files ready</span></div></article>
+            <article class="summary-card"><span class="summary-icon mint">◷</span><div><strong id="summarySize">0 B</strong><span>Total size</span></div></article>
+          </section>
+
+          <section class="tools-panel" aria-labelledby="renameHeading">
+            <div class="tool-heading">
+              <div><p class="eyebrow">BATCH TOOL</p><h2 id="renameHeading">Smart batch renamer</h2></div>
+              <span class="tool-caption">Preview before you export</span>
+            </div>
+            <div class="rename-controls">
+              <label>Prefix
+                <input id="renamePrefix" type="text" value="File" maxlength="60" placeholder="e.g. Project" />
+              </label>
+              <label>Numbering
+                <select id="numberPadding"><option value="2">01, 02, 03</option><option value="1">1, 2, 3</option><option value="3">001, 002, 003</option></select>
+              </label>
+              <label class="checkbox-label"><input id="includeDate" type="checkbox" /> Add today’s date</label>
+              <button id="previewButton" class="secondary-button" type="button" disabled>Preview names</button>
+              <button id="applyRename" class="secondary-button" type="button" disabled>Apply names</button>
+            </div>
+            <div id="renamePreview" class="rename-preview" aria-live="polite">Add files to see a rename preview.</div>
           </section>
 
           <section class="files-section">
             <div class="section-toolbar">
-              <h2 id="sectionTitle">كل العناصر</h2>
+              <div><p class="eyebrow">YOUR BATCH</p><h2 id="sectionTitle">All files</h2></div>
               <div class="toolbar-actions">
-                <select id="sortSelect" aria-label="ترتيب العناصر">
-                  <option value="name">الاسم</option>
-                  <option value="modified">آخر تعديل</option>
-                  <option value="size">الحجم</option>
-                  <option value="kind">النوع</option>
-                </select>
-                <div class="view-toggle" aria-label="طريقة العرض">
-                  <button class="icon-button active" data-layout="grid" aria-label="عرض شبكي">
-                    <svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z" /></svg>
-                  </button>
-                  <button class="icon-button" data-layout="list" aria-label="عرض قائمة">
-                    <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1" /></svg>
-                  </button>
-                </div>
+                <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg><input id="searchInput" type="search" placeholder="Search files" autocomplete="off" /></label>
+                <button class="secondary-button" id="selectAll" type="button" disabled>Select all</button>
+                <button class="secondary-button" id="removeDuplicates" type="button" disabled>Remove duplicates <span id="duplicateCount"></span></button>
+                <button class="primary-button" id="downloadZip" type="button" disabled>Download Organized ZIP</button>
               </div>
             </div>
-
+            <div id="categoryList" class="category-list"></div>
             <div class="file-grid" id="fileGrid">
               <div class="empty-state" id="emptyState">
                 <div class="empty-illustration" aria-hidden="true">
-                  <svg viewBox="0 0 160 140">
-                    <rect x="25" y="38" width="110" height="78" rx="12" fill="#fff" stroke="#232a25" stroke-width="3" />
-                    <path d="M25 55h110M44 38V25h38l12 13" fill="#a9d4c5" stroke="#232a25" stroke-width="3" />
-                    <rect x="43" y="72" width="74" height="8" rx="4" fill="#e8dfc8" />
-                    <rect x="43" y="88" width="48" height="8" rx="4" fill="#f4b6a6" />
-                    <circle cx="130" cy="107" r="20" fill="#26342d" />
-                    <path d="M130 98v18M121 107h18" stroke="#fff" stroke-width="4" stroke-linecap="round" />
-                  </svg>
+                  <svg viewBox="0 0 160 140"><rect x="25" y="38" width="110" height="78" rx="12" fill="#fff" stroke="#232a25" stroke-width="3" /><path d="M25 55h110M44 38V25h38l12 13" fill="#a9d4c5" stroke="#232a25" stroke-width="3" /><rect x="43" y="72" width="74" height="8" rx="4" fill="#e8dfc8" /><rect x="43" y="88" width="48" height="8" rx="4" fill="#f4b6a6" /><circle cx="130" cy="107" r="20" fill="#26342d" /><path d="M130 98v18M121 107h18" stroke="#fff" stroke-width="4" stroke-linecap="round" /></svg>
                 </div>
-                <h3>لا يزال المجلد فارغًا</h3>
-                <p>افتح مجلدًا من جهازك لبدء التنظيم.</p>
-                <button class="primary-button" id="emptyOpenButton">اختر مجلدًا</button>
+                <h3>Your file desk is ready</h3>
+                <p>Choose or drop files above to sort, rename, and package them.</p>
               </div>
             </div>
           </section>
@@ -138,24 +107,8 @@
       </main>
     </div>
 
-    <div class="context-menu" id="contextMenu" hidden>
-      <button data-action="rename">إعادة تسمية</button>
-      <button data-action="favorite">إضافة للمفضلة</button>
-      <button data-action="delete" class="danger">حذف</button>
-    </div>
-
-    <dialog id="nameDialog">
-      <form method="dialog" id="nameForm">
-        <h3 id="nameDialogTitle">مجلد جديد</h3>
-        <input id="nameInput" name="name" required autocomplete="off" />
-        <div class="dialog-actions">
-          <button value="cancel" class="secondary-button" type="button" id="cancelName">إلغاء</button>
-          <button value="confirm" class="primary-button" type="submit">حفظ</button>
-        </div>
-      </form>
-    </dialog>
-
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="./app.js" type="module"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+    <script src="./app.js" defer></script>
   </body>
 </html>
