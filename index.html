@@ -37,11 +37,11 @@
 
         <div class="storage-card">
           <div class="storage-heading">
-            <span>المساحة المستخدمة</span>
+            <span>التخزين المحلي</span>
             <span id="usedPercent">—</span>
           </div>
           <div class="storage-track"><div id="storageFill"></div></div>
-          <p id="storageText">افتح مجلدًا للبدء</p>
+          <p id="storageText">جارٍ تقدير المساحة…</p>
         </div>
       </aside>
 
@@ -67,11 +67,19 @@
               <h1 id="pageTitle">ملفاتي</h1>
             </div>
             <div class="actions">
-              <button class="secondary-button" id="openFolderButton">
+              <button class="secondary-button import-button" id="importFilesButton" aria-label="استيراد ملفات">
+                <svg viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v6h16v-6" /></svg>
+                <span>استيراد ملفات</span>
+              </button>
+              <button class="secondary-button import-button" id="importFolderButton" aria-label="استيراد مجلد">
+                <svg viewBox="0 0 24 24"><path d="M3.5 6.5h6l2-2h9v15h-17z" /><path d="M12 11v6m-3-3h6" /></svg>
+                <span>استيراد مجلد</span>
+              </button>
+              <button class="secondary-button" id="openFolderButton" aria-label="فتح مجلد">
                 <svg viewBox="0 0 24 24"><path d="M3.5 6.5h6l2-2h9v15h-17z" /><path d="M12 11v6m-3-3h6" /></svg>
                 <span>فتح مجلد</span>
               </button>
-              <button class="primary-button" id="newFolderButton" disabled>
+              <button class="primary-button" id="newFolderButton" aria-label="مجلد جديد" disabled>
                 <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
                 <span>مجلد جديد</span>
               </button>
@@ -79,6 +87,16 @@
           </div>
 
           <div class="breadcrumb" id="breadcrumb" aria-label="مسار المجلد"></div>
+          <p class="storage-notice">الملفات المستوردة تُحفظ محليًا في هذا المتصفح ولا تُرسل إلى خادم. قد يؤدي حذف بيانات الموقع أو المتصفح إلى فقدان النسخ المحلية.</p>
+          <input id="filesInput" type="file" multiple hidden />
+          <input id="folderInput" type="file" multiple webkitdirectory directory hidden />
+          <section class="import-status" id="importStatus" aria-live="polite" hidden>
+            <div class="import-status-heading">
+              <strong id="importStatusTitle">حالة الاستيراد</strong>
+              <button class="icon-button" id="closeImportStatus" aria-label="إخفاء حالة الاستيراد">×</button>
+            </div>
+            <ul id="importStatusList"></ul>
+          </section>
 
           <section class="summary-grid" aria-label="ملخص الملفات">
             <article class="summary-card">
