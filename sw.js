@@ -1,4 +1,4 @@
-const CACHE = "nazzam-v1";
+const CACHE = "nazzam-v3";
 const ASSETS = [
   "./",
   "./index.html",
